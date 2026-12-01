@@ -1,0 +1,273 @@
+"""Funded software companies from Crunchbase, for a Tommos workspace.
+
+One search of the Crunchbase MCP server per run, no model. Each record is a company (by its domain) that has a funding
+round newly added to Crunchbase; its facts are the round's name, its amount, its day and the total of all its rounds.
+"""
+import json
+import os
+from datetime import datetime, timedelta, timezone
+
+from tommos_module import ContractError, a_date, a_domain, a_prospect, fetch, log, the_cursor
+
+# ----------------------------------------------------------------------------- knobs
+LOCATIONS = ["united-states", "europe"]     # Crunchbase permalinks; the United Kingdom is in «europe»
+MIN_TOTAL_USD = 10_000_000                  # the company's rounds in total, not this round alone
+FIRST_RUN_DAYS = 7                          # how far back (by the day Crunchbase added the round) the first run looks
+OVERLAP_HOURS = 2                           # re-read before the cursor, for a round Crunchbase indexed late
+MAX_AGE_DAYS = 60                           # a round announced earlier than this is history, not news
+MAX_ROWS = 100                              # rows of one run: about 100 data tokens each
+SEEN_KEPT = 400                             # ids of rounds kept in the cursor
+
+ENDPOINT = "https://mcp.crunchbase.com"
+FIELDS = ["created_at", "announced_on", "investment_type", "money_raised", "funded_organization_funding_total",
+          "funded_organization_identifier", "funded_organization_website", "funded_organization_description",
+          "funded_organization_categories", "funded_organization_location"]
+
+ROUNDS = {
+    "pre_seed": "Pre-seed", "seed": "Seed", "series_a": "Series A", "series_b": "Series B", "series_c": "Series C",
+    "series_d": "Series D", "series_e": "Series E", "series_f": "Series F", "series_g": "Series G",
+    "series_h": "Series H", "series_i": "Series I", "series_j": "Series J", "series_unknown": "Venture round",
+    "private_equity": "Private equity", "corporate_round": "Corporate round", "convertible_note": "Convertible note",
+    "debt_financing": "Debt financing", "undisclosed": "Funding round",
+}
+
+# A company is kept for a clear software industry; a soft one (AI, analytics) does not outweigh a hardware one.
+STRONG = {"software", "saas", "enterprise software", "fintech", "payments", "mobile payments", "cloud computing",
+          "cloud infrastructure", "cloud security", "cyber security", "developer tools", "developer platform",
+          "developer apis", "e-commerce", "e-commerce platforms", "marketplace", "mobile apps", "apps", "trading platform",
+          "insurtech", "cryptocurrency", "crm", "database", "web apps", "platform as a service (paas)", "ai infrastructure",
+          "agentic ai", "legal tech", "consumer software", "financial exchanges", "ticketing", "video streaming"}
+SOFT = {"artificial intelligence (ai)", "machine learning", "generative ai", "analytics", "information technology",
+        "internet", "information services", "data governance"}
+HARD = {"biotechnology", "biopharma", "pharmaceutical", "therapeutics", "medical device", "medical", "life science",
+        "manufacturing", "industrial manufacturing", "robotics", "aerospace", "military", "drones", "energy",
+        "renewable energy", "battery", "semiconductor", "hardware", "electronics", "advanced materials", "agriculture",
+        "food and beverage", "real estate", "construction", "electric vehicle", "space travel", "mining"}
+
+TWO_PART = {"co.uk", "org.uk", "com.au", "co.nz", "com.br", "co.il", "com.tr", "co.in", "com.sg", "co.za"}
+NOT_A_SITE = {"linkedin.com", "facebook.com", "twitter.com", "x.com", "instagram.com", "medium.com", "notion.site",
+              "linktr.ee", "github.com", "youtube.com", "apps.apple.com", "play.google.com", "mysite.ai"}
+COUNTRY = {
+    "United States": "US", "United Kingdom": "GB", "Ireland": "IE", "France": "FR", "Germany": "DE", "Spain": "ES",
+    "Portugal": "PT", "Italy": "IT", "The Netherlands": "NL", "Belgium": "BE", "Luxembourg": "LU", "Switzerland": "CH",
+    "Austria": "AT", "Denmark": "DK", "Sweden": "SE", "Norway": "NO", "Finland": "FI", "Iceland": "IS", "Estonia": "EE",
+    "Latvia": "LV", "Lithuania": "LT", "Poland": "PL", "Czech Republic": "CZ", "Slovakia": "SK", "Hungary": "HU",
+    "Romania": "RO", "Bulgaria": "BG", "Greece": "GR", "Croatia": "HR", "Slovenia": "SI", "Serbia": "RS",
+    "Ukraine": "UA", "Malta": "MT", "Cyprus": "CY",
+}
+
+
+# ----------------------------------------------------------------------------- Crunchbase
+def call_crunchbase(tool, arguments):
+    """One call of a Crunchbase MCP tool: the answer of the tool and the data tokens it took (None when not said).
+
+    The one place that knows how the module signs in. Today: a short-lived access token in the secret
+    CRUNCHBASE_ACCESS_TOKEN, for debugging. Once Tommos holds the connection, only this function changes.
+    """
+    token = os.environ.get("CRUNCHBASE_ACCESS_TOKEN", "")
+    if not token:
+        raise RuntimeError("no access to Crunchbase: the secret CRUNCHBASE_ACCESS_TOKEN is empty")
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                       "params": {"name": tool, "arguments": arguments}}).encode()
+    # tries=1: a call that was charged and lost must not be charged again by a retry
+    a = fetch(ENDPOINT, method="POST", body=body, tries=1, timeout_s=90, headers={
+        "authorization": f"Bearer {token}", "content-type": "application/json",
+        "accept": "application/json, text/event-stream"})
+    if a.status == 401:
+        raise RuntimeError("Crunchbase answered 401: the access has expired")
+    if not a.ok:
+        raise RuntimeError(f"Crunchbase answered {a.status}")
+    return read_answer(a.text())
+
+
+def read_answer(text):
+    """The payload of an MCP answer, from plain JSON or from an event stream. An error is raised, never read as empty."""
+    msg = None
+    if text.lstrip().startswith("{"):
+        msg = json.loads(text)
+    else:
+        for line in text.splitlines():
+            if line.startswith("data:"):
+                try:
+                    got = json.loads(line[5:].strip())
+                except ValueError:
+                    continue
+                if isinstance(got, dict) and ("result" in got or "error" in got):
+                    msg = got
+    if not isinstance(msg, dict):
+        raise RuntimeError("Crunchbase's answer could not be read")
+    if msg.get("error"):
+        raise RuntimeError(f"Crunchbase refused the call: {str(msg['error'].get('message', ''))[:300]}")
+    result = msg.get("result") or {}
+    meta = (result.get("_meta") or {}).get("cb/data_tokens") or {}
+    words = " ".join(c.get("text", "") for c in result.get("content") or [] if isinstance(c, dict))
+    if result.get("isError"):
+        raise RuntimeError(f"Crunchbase refused the search: {words[:300]}")
+    payload = result.get("structuredContent")
+    if not isinstance(payload, dict):
+        try:
+            payload = json.loads(words)
+        except ValueError:
+            raise RuntimeError("Crunchbase's answer holds no data")
+    if not isinstance(payload.get("entities"), list):
+        payload = payload.get("result") if isinstance(payload.get("result"), dict) else payload
+    if not isinstance(payload.get("entities"), list):
+        raise RuntimeError(f"Crunchbase's answer holds no rounds: {json.dumps(payload)[:200]}")
+    return payload, meta.get("consumed")
+
+
+def the_search(since, announced_from):
+    """The arguments of the one search: rounds Crunchbase added from `since`, oldest first, so a long list waits for
+    the next run instead of being lost."""
+    return {
+        "collection_id": "funding_rounds",
+        "field_ids": FIELDS,
+        "predicates": [
+            {"field_id": "created_at", "operator_id": "gte", "values": [since]},
+            {"field_id": "announced_on", "operator_id": "gte", "values": [announced_from]},
+            {"field_id": "funded_organization_location", "operator_id": "includes", "values": LOCATIONS},
+            {"field_id": "funded_organization_funding_total", "operator_id": "gte", "values": [MIN_TOTAL_USD]},
+            {"field_id": "investment_type", "operator_id": "includes", "values": list(ROUNDS)},
+        ],
+        "order": [{"field_id": "created_at", "sort": "asc"}],
+        "limit": MAX_ROWS,
+    }
+
+
+# ----------------------------------------------------------------------------- one round -> facts
+def _value(v):
+    return v.get("value") if isinstance(v, dict) else v
+
+
+def money(v):
+    """{amount, currency} in US dollars, as Crunchbase converts it; None when the sum is not disclosed (never 0)."""
+    usd = v.get("value_usd") if isinstance(v, dict) else None
+    return {"amount": int(round(usd)), "currency": "USD"} if usd and usd > 0 else None
+
+
+def in_words(m):
+    n = m["amount"]
+    for size, letter in ((1e9, "B"), (1e6, "M"), (1e3, "K")):
+        if n >= size:
+            return f"${n / size:.1f}".rstrip("0").rstrip(".") + letter
+    return f"${n}"
+
+
+def the_site(link):
+    host = a_domain(link)
+    if not host:
+        return None
+    parts = host.split(".")
+    keep = 3 if ".".join(parts[-2:]) in TWO_PART else 2
+    root = ".".join(parts[-keep:])
+    if root in NOT_A_SITE or host in NOT_A_SITE:
+        return None
+    return root
+
+
+def why_not_software(names, kind=""):
+    """None when the company's industries read as software; else the reason. No industries at all: kept, not judged,
+    except for debt and private equity, which funds and banks take too."""
+    have = {n.lower() for n in names}
+    if have & STRONG:
+        return None
+    if kind in ("Debt financing", "Private equity") and (have & HARD or not have & SOFT):
+        return f"{kind.lower()} of a company with no clear software industry"
+    if not have:
+        return None
+    hard = sorted(have & HARD)
+    if hard:
+        return f"not software: {', '.join(hard[:3])}"
+    return None if have & SOFT else f"no software industry: {', '.join(sorted(have)[:3])}"
+
+
+def a_round(entity):
+    """(fields of a prospect, None) or (None, why it was left out)."""
+    p = entity.get("properties") or {}
+    name = _value(p.get("funded_organization_identifier"))
+    if not name:
+        return None, "the round names no company"
+    day, kind = a_date(p.get("announced_on")), ROUNDS.get(p.get("investment_type"))
+    total = money(p.get("funded_organization_funding_total"))
+    if not (day and kind and total):
+        return None, f"{name}: the day, the round's name or the total is missing"
+    domain = the_site(_value(p.get("funded_organization_website")))
+    if not domain:
+        return None, f"{name}: no website of its own"
+    why = why_not_software([c.get("value", "") for c in p.get("funded_organization_categories") or []], kind)
+    if why:
+        return None, f"{name}: {why}"
+    sum_ = money(p.get("money_raised"))
+    title = f"{kind} funding" if kind.startswith(("Series", "Seed", "Pre")) else kind.lower()
+    what = f"Announced {title}" + (f" ({in_words(sum_)})" if sum_ else " (the amount is not disclosed)")
+    facts = {"round": kind, "announced": day, "total_raised": total}
+    if sum_:
+        facts["amount"] = sum_
+    places = [x.get("value") for x in p.get("funded_organization_location") or [] if x.get("location_type") == "country"]
+    about = (_value(p.get("funded_organization_description")) or "").strip()
+    return dict(
+        domain=domain, name=name,
+        matched=f"a funded software company: {kind}, {in_words(total)} raised in total (Crunchbase)"[:300],
+        evidence=[dict(what=what, url=entity.get("url"), date=day, quote=about[:1000] or None)],
+        segment="Startups & scaleups", facts=facts,
+        country=next((COUNTRY[c] for c in places if c in COUNTRY), None),
+    ), None
+
+
+# ----------------------------------------------------------------------------- find
+def find(context):
+    now = datetime.fromisoformat(context["now"].replace("Z", "+00:00"))
+    cursor = the_cursor(context, {}) or {}
+    seen = list(cursor.get("seen") or [])
+    known = set(seen)
+    last = cursor.get("created_to")
+    overlap = timedelta(hours=0 if cursor.get("no_overlap") else OVERLAP_HOURS)
+    start = (datetime.fromisoformat(last.replace("Z", "+00:00")) - overlap) if last \
+        else now - timedelta(days=FIRST_RUN_DAYS)
+    since = start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    announced_from = (now - timedelta(days=MAX_AGE_DAYS)).date().isoformat()
+
+    payload, tokens = call_crunchbase("cb_search_query", the_search(since, announced_from))
+    rows = payload["entities"]
+    log.read("Crunchbase funding rounds", len(rows))
+    if tokens is not None:
+        log.read("Crunchbase data tokens spent", int(tokens))
+    count = payload.get("count")
+    if isinstance(count, int) and count > len(rows):
+        log.warning(f"{count} rounds match and {len(rows)} were read; the rest wait for the next run")
+
+    by_domain, newest, fresh = {}, last, []
+    for e in rows:
+        made = (e.get("properties") or {}).get("created_at")
+        if made and (newest is None or made > newest):
+            newest = made
+        rid = e.get("uuid")
+        if not rid or rid in known:
+            continue
+        fresh.append(rid)
+        known.add(rid)
+        fields, why = a_round(e)
+        if not fields:
+            log.skipped(e.get("url") or rid, why)
+            continue
+        had = by_domain.get(fields["domain"])
+        if not had:
+            by_domain[fields["domain"]] = fields
+        elif fields["facts"]["announced"] > had["facts"]["announced"]:   # the newer round gives the facts
+            fields["evidence"] += had["evidence"]
+            by_domain[fields["domain"]] = fields
+        else:
+            had["evidence"] += fields["evidence"]
+
+    records = []
+    for fields in by_domain.values():
+        try:
+            records.append(a_prospect(**fields))
+        except ContractError as err:
+            records.append(err.record)
+    out = {"seen": (fresh + seen)[:SEEN_KEPT]}
+    if newest:
+        out["created_to"] = newest
+    if len(rows) >= MAX_ROWS and not fresh:     # the overlap alone filled the run: step past it next time
+        out["no_overlap"] = True
+    return {"records": records, "cursor": out}

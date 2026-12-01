@@ -1,0 +1,22 @@
+{
+  "manifest_version": 1,
+  "name": "pflb-crunchbase",
+  "title": "Crunchbase — funded software companies",
+  "about": "Software companies in the United States and Europe with a funding round newly added to Crunchbase, $10M and more raised in total. One search per run, no model. The round's name, amount and day and the total of all rounds are facts of their own.",
+  "kind": "prospect",
+  "contract": { "version": 1 },
+  "entry": "find.py",
+  "sdk": { "version": "0.3.0" },
+  "schedule": { "every_minutes": 720 },
+  "secrets": [
+    { "name": "CRUNCHBASE_ACCESS_TOKEN", "about": "A short-lived access token of the owner's Crunchbase account, for debugging, until Tommos holds the connection." }
+  ],
+  "hosts": ["mcp.crunchbase.com"],
+  "time_limit_seconds": 120,
+  "facts": [
+    { "key": "round", "label": "Round", "kind": "text" },
+    { "key": "amount", "label": "Amount", "kind": "money" },
+    { "key": "announced", "label": "Announced", "kind": "date" },
+    { "key": "total_raised", "label": "Total raised", "kind": "money" }
+  ]
+}

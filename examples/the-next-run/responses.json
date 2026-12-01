@@ -1,0 +1,158 @@
+{
+ "https://mcp.crunchbase.com": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "see structuredContent"
+     }
+    ],
+    "structuredContent": {
+     "request_id": "fictional",
+     "collection_id": "funding_rounds",
+     "count": 3,
+     "entities": [
+      {
+       "uuid": "00000000-0000-4000-8000-000000000001",
+       "properties": {
+        "created_at": "2026-11-30T01:15:00Z",
+        "announced_on": "2026-11-27",
+        "investment_type": "series_b",
+        "funded_organization_funding_total": {
+         "value": 61000000,
+         "currency": "USD",
+         "value_usd": 61000000
+        },
+        "funded_organization_identifier": {
+         "entity_def_id": "organization",
+         "value": "Quaylight (fictional)",
+         "permalink": "quaylight"
+        },
+        "funded_organization_location": [
+         {
+          "entity_def_id": "location",
+          "location_type": "country",
+          "value": "United States"
+         }
+        ],
+        "money_raised": {
+         "value": 42000000,
+         "currency": "USD",
+         "value_usd": 42000000
+        },
+        "funded_organization_website": {
+         "value": "https://www.quaylight.example/"
+        },
+        "funded_organization_categories": [
+         {
+          "entity_def_id": "category",
+          "value": "FinTech"
+         },
+         {
+          "entity_def_id": "category",
+          "value": "Payments"
+         },
+         {
+          "entity_def_id": "category",
+          "value": "Software"
+         }
+        ],
+        "funded_organization_description": "Quaylight (fictional) settles card payments for marketplaces."
+       },
+       "value": "Quaylight (fictional)",
+       "url": "https://www.crunchbase.com/funding_round/fictional-01"
+      },
+      {
+       "uuid": "00000000-0000-4000-8000-000000000007",
+       "properties": {
+        "created_at": "2026-11-30T07:15:00Z",
+        "announced_on": "2026-11-20",
+        "investment_type": "debt_financing",
+        "funded_organization_funding_total": {
+         "value": 61000000,
+         "currency": "USD",
+         "value_usd": 61000000
+        },
+        "funded_organization_identifier": {
+         "entity_def_id": "organization",
+         "value": "Quaylight Paris (fictional)",
+         "permalink": "quaylight"
+        },
+        "funded_organization_location": [
+         {
+          "entity_def_id": "location",
+          "location_type": "country",
+          "value": "France"
+         }
+        ],
+        "money_raised": {
+         "value": 5000000,
+         "currency": "USD",
+         "value_usd": 5000000
+        },
+        "funded_organization_website": {
+         "value": "https://quaylight.example"
+        },
+        "funded_organization_categories": [
+         {
+          "entity_def_id": "category",
+          "value": "FinTech"
+         }
+        ]
+       },
+       "value": "Quaylight Paris (fictional)",
+       "url": "https://www.crunchbase.com/funding_round/fictional-07"
+      },
+      {
+       "uuid": "00000000-0000-4000-8000-000000000003",
+       "properties": {
+        "created_at": "2026-11-30T03:15:00Z",
+        "announced_on": "2026-11-25",
+        "investment_type": "series_unknown",
+        "funded_organization_funding_total": {
+         "value": 33000000,
+         "currency": "USD",
+         "value_usd": 33000000
+        },
+        "funded_organization_identifier": {
+         "entity_def_id": "organization",
+         "value": "Pellucid Desk (fictional)",
+         "permalink": "pellucid"
+        },
+        "funded_organization_location": [
+         {
+          "entity_def_id": "location",
+          "location_type": "country",
+          "value": "United Kingdom"
+         }
+        ],
+        "funded_organization_website": {
+         "value": "https://pelluciddesk.example"
+        },
+        "funded_organization_categories": [
+         {
+          "entity_def_id": "category",
+          "value": "Software"
+         }
+        ]
+       },
+       "value": "Pellucid Desk (fictional)",
+       "url": "https://www.crunchbase.com/funding_round/fictional-03"
+      }
+     ],
+     "response_status": 200
+    },
+    "isError": false,
+    "_meta": {
+     "cb/data_tokens": {
+      "consumed": 270
+     }
+    }
+   }
+  }
+ }
+}

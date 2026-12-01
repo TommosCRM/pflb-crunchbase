@@ -1,0 +1,123 @@
+{
+  "records": [
+    {
+      "domain": "quaylight.example",
+      "name": "Quaylight (fictional)",
+      "matched": "a funded software company: Series B, $61M raised in total (Crunchbase)",
+      "evidence": [
+        {
+          "what": "Announced Series B funding ($42M)",
+          "url": "https://www.crunchbase.com/funding_round/fictional-01",
+          "date": "2026-11-27",
+          "quote": "Quaylight (fictional) settles card payments for marketplaces."
+        },
+        {
+          "what": "Announced debt financing ($5M)",
+          "url": "https://www.crunchbase.com/funding_round/fictional-07",
+          "date": "2026-11-20"
+        }
+      ],
+      "segment": "Startups & scaleups",
+      "facts": {
+        "round": "Series B",
+        "announced": "2026-11-27",
+        "total_raised": {
+          "amount": 61000000,
+          "currency": "USD"
+        },
+        "amount": {
+          "amount": 42000000,
+          "currency": "USD"
+        }
+      },
+      "country": "US"
+    },
+    {
+      "domain": "marramcloud.example",
+      "name": "Marram Cloud (fictional)",
+      "matched": "a funded software company: Series A, $19.4M raised in total (Crunchbase)",
+      "evidence": [
+        {
+          "what": "Announced Series A funding ($15.1M)",
+          "url": "https://www.crunchbase.com/funding_round/fictional-02",
+          "date": "2026-11-26"
+        }
+      ],
+      "segment": "Startups & scaleups",
+      "facts": {
+        "round": "Series A",
+        "announced": "2026-11-26",
+        "total_raised": {
+          "amount": 19440000,
+          "currency": "USD"
+        },
+        "amount": {
+          "amount": 15120000,
+          "currency": "USD"
+        }
+      },
+      "country": "DE"
+    },
+    {
+      "domain": "pelluciddesk.example",
+      "name": "Pellucid Desk (fictional)",
+      "matched": "a funded software company: Venture round, $33M raised in total (Crunchbase)",
+      "evidence": [
+        {
+          "what": "Announced venture round (the amount is not disclosed)",
+          "url": "https://www.crunchbase.com/funding_round/fictional-03",
+          "date": "2026-11-25"
+        }
+      ],
+      "segment": "Startups & scaleups",
+      "facts": {
+        "round": "Venture round",
+        "announced": "2026-11-25",
+        "total_raised": {
+          "amount": 33000000,
+          "currency": "USD"
+        }
+      },
+      "country": "GB"
+    },
+    {
+      "domain": "untagged.example",
+      "name": "Untagged (fictional)",
+      "matched": "a funded software company: Seed, $20M raised in total (Crunchbase)",
+      "evidence": [
+        {
+          "what": "Announced Seed funding ($20M)",
+          "url": "https://www.crunchbase.com/funding_round/fictional-06",
+          "date": "2026-11-28"
+        }
+      ],
+      "segment": "Startups & scaleups",
+      "facts": {
+        "round": "Seed",
+        "announced": "2026-11-28",
+        "total_raised": {
+          "amount": 20000000,
+          "currency": "USD"
+        },
+        "amount": {
+          "amount": 20000000,
+          "currency": "USD"
+        }
+      },
+      "country": "US"
+    }
+  ],
+  "cursor": {
+    "seen": [
+      "00000000-0000-4000-8000-000000000001",
+      "00000000-0000-4000-8000-000000000002",
+      "00000000-0000-4000-8000-000000000003",
+      "00000000-0000-4000-8000-000000000004",
+      "00000000-0000-4000-8000-000000000005",
+      "00000000-0000-4000-8000-000000000006",
+      "00000000-0000-4000-8000-000000000007",
+      "00000000-0000-4000-8000-000000000008"
+    ],
+    "created_to": "2026-11-30T08:15:00Z"
+  }
+}
