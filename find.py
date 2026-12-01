@@ -20,6 +20,8 @@ SEEN_KEPT = 400                             # ids of rounds kept in the cursor
 
 INTEGRATION = "crunchbase"                  # the integration of the workspace this module needs (integration.json)
 ENDPOINT = "https://mcp.crunchbase.com"
+PROTOCOL = "2025-06-18"                     # the MCP version asked for; the server names the one it speaks
+CALL_TIMEOUT_S = 75                         # with 15 s each for the two calls that open a session: under the 120 s
 FIELDS = ["created_at", "announced_on", "investment_type", "money_raised", "funded_organization_funding_total",
           "funded_organization_identifier", "funded_organization_website", "funded_organization_description",
           "funded_organization_categories", "funded_organization_location"]
@@ -66,37 +68,66 @@ def call_crunchbase(tool, arguments):
     no token stands here. For debugging on a computer, CRUNCHBASE_ACCESS_TOKEN in the environment is put on the call; the
     manifest names no such secret, so Tommos has none.
     """
-    token = os.environ.get("CRUNCHBASE_ACCESS_TOKEN", "")
-    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                       "params": {"name": tool, "arguments": arguments}}).encode()
     # tries=1: a call that was charged and lost must not be charged again by a retry
-    headers = {"content-type": "application/json", "accept": "application/json, text/event-stream"}
-    if token:
-        headers["authorization"] = f"Bearer {token}"
-    a = fetch(ENDPOINT, method="POST", body=body, tries=1, timeout_s=90, headers=headers)
-    if a.status in (401, 403):
-        raise RuntimeError(f"Crunchbase answered {a.status}: the integration «{INTEGRATION}» gives no access to this run")
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}
+    a = post(body, open_session(), CALL_TIMEOUT_S)
     if not a.ok:
         raise RuntimeError(f"Crunchbase answered {a.status}")
     return read_answer(a.text())
 
 
+def post(body, session=None, timeout_s=15):
+    headers = {"content-type": "application/json", "accept": "application/json, text/event-stream", **(session or {})}
+    token = os.environ.get("CRUNCHBASE_ACCESS_TOKEN", "")
+    if token:
+        headers["authorization"] = f"Bearer {token}"
+    a = fetch(ENDPOINT, method="POST", body=json.dumps(body).encode(), tries=1, timeout_s=timeout_s, headers=headers)
+    if a.status in (401, 403):
+        raise RuntimeError(f"Crunchbase answered {a.status}: the integration «{INTEGRATION}» gives no access to this run")
+    return a
+
+
+def open_session():
+    """The headers the server wants on the next call, {} when it keeps no session. Opening is not a tool call, so no
+    charge is expected. A server that does not want it (400, 404, 405, or an answer that opens nothing) is called
+    without; a server that refuses access, limits the rate or is down ends the run before the search."""
+    a = post({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
+        "protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": {"name": "tommos-module", "version": "0"}}})
+    if a.status not in (200, 400, 404, 405):
+        raise RuntimeError(f"Crunchbase answered {a.status} to the opening of the session")
+    result = (messages(a.text()) or [{}])[-1].get("result") if a.ok else None
+    version = result.get("protocolVersion") if isinstance(result, dict) else None
+    if not version:
+        return {}
+    session = {"mcp-protocol-version": str(version)}
+    sid = next((v for k, v in a.headers.items() if k.lower() == "mcp-session-id"), None)
+    if sid:
+        session["mcp-session-id"] = sid
+    post({"jsonrpc": "2.0", "method": "notifications/initialized"}, session)
+    return session
+
+
+def messages(text):
+    """The JSON-RPC answers of a body, plain JSON or an event stream; [] when there is none."""
+    parts = [text] if text.lstrip().startswith("{") else \
+        [line[5:] for line in text.splitlines() if line.startswith("data:")]
+    out = []
+    for part in parts:
+        try:
+            got = json.loads(part)
+        except ValueError:
+            continue
+        if isinstance(got, dict) and ("result" in got or "error" in got):
+            out.append(got)
+    return out
+
+
 def read_answer(text):
     """The payload of an MCP answer, from plain JSON or from an event stream. An error is raised, never read as empty."""
-    msg = None
-    if text.lstrip().startswith("{"):
-        msg = json.loads(text)
-    else:
-        for line in text.splitlines():
-            if line.startswith("data:"):
-                try:
-                    got = json.loads(line[5:].strip())
-                except ValueError:
-                    continue
-                if isinstance(got, dict) and ("result" in got or "error" in got):
-                    msg = got
-    if not isinstance(msg, dict):
+    found = messages(text)
+    if not found:
         raise RuntimeError("Crunchbase's answer could not be read")
+    msg = found[-1]
     if msg.get("error"):
         raise RuntimeError(f"Crunchbase refused the call: {str(msg['error'].get('message', ''))[:300]}")
     result = msg.get("result") or {}

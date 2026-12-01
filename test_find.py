@@ -36,4 +36,53 @@ assert find.the_site("https://app.acme.co.uk/x") == "acme.co.uk" and find.the_si
 assert find.why_not_software(["Banking", "Financial Services"], "Debt financing")
 assert find.why_not_software(["Artificial Intelligence (AI)"], "Debt financing") is None
 assert find.why_not_software(["Drones", "Machine Learning"]) and find.why_not_software([]) is None
+
+
+class Server:
+    """A fake server: the answer of each method, and the calls it saw."""
+    def __init__(self, opening, status=200, headers=None):
+        self.opening, self.status, self.headers, self.calls = opening, status, headers or {}, []
+
+    def fetch(self, url, body=None, headers=None, tries=3, **_):
+        sent = json.loads(body)
+        self.calls.append((sent["method"], headers, tries))
+        if sent["method"] == "initialize":
+            return find_answer(url, self.status, self.opening, self.headers)
+        if sent["method"].startswith("notifications/"):
+            return find_answer(url, 202, "", {})
+        return find_answer(url, 200, json.dumps(OK), {})
+
+
+def find_answer(url, status, body, headers):
+    from tommos_module.tools import Answer
+    return Answer(url, status, body, headers)
+
+
+def run(server):
+    find.fetch = server.fetch
+    return find.call_crunchbase("cb_search_query", {})
+
+
+INIT = json.dumps({"jsonrpc": "2.0", "id": 0, "result": {"protocolVersion": "2025-03-26"}})
+# a server that keeps a session: opened, told, and its headers stand on the one charged call, tried once
+for opening in (INIT, "event: message\ndata: " + INIT + "\n\n"):
+    s = Server(opening, headers={"Mcp-Session-Id": "fictional"})
+    assert run(s)[1] == 7
+    assert [c[0] for c in s.calls] == ["initialize", "notifications/initialized", "tools/call"]
+    assert s.calls[2][1]["mcp-session-id"] == "fictional" and s.calls[2][1]["mcp-protocol-version"] == "2025-03-26"
+    assert all(c[2] == 1 for c in s.calls)
+# a server that does not want the opening is still called, once
+for status, opening in ((400, "no"), (404, ""), (405, ""), (200, json.dumps({"error": {"message": "unknown method"}}))):
+    s = Server(opening, status)
+    assert run(s)[1] == 7 and [c[0] for c in s.calls] == ["initialize", "tools/call"]
+# no access, a rate limit or a server that is down: no search is made
+for status in (401, 403, 429, 503):
+    s = Server("", status)
+    try:
+        run(s)
+    except RuntimeError as e:
+        assert str(status) in str(e)
+    else:
+        raise AssertionError(f"{status} was read as an opening")
+    assert [c[0] for c in s.calls] == ["initialize"]
 print("ok")

@@ -30,6 +30,16 @@ holds no token and names no secret. Until Tommos puts the access on the call, a 
 integration gives no access», so **keep it off a schedule**. On a computer, `CRUNCHBASE_ACCESS_TOKEN` in the environment
 is put on the call.
 
+A run opens an MCP session first (`initialize`, `notifications/initialized`) and then makes the one search. A server that
+wants no session is called without. Opening is not a tool call, so no charge is expected; that is not yet measured.
+
+## What a run costs
+
+Measured on 1 Dec 2026, through an assistant, not by this module: one search of 33 rounds took about 3,570 data tokens,
+about 108 a round. A full run of 100 rounds is then about 10,800, the most a run can cost. With about 33 rounds a day,
+two runs a day and the overlap of `OVERLAP_HOURS`, a month is an estimated 100,000 to 130,000. Each run writes the number
+Crunchbase reports in its log.
+
 ## The query and the mapping
 
 Collection `funding_rounds`, oldest `created_at` first, at most `MAX_ROWS`.
