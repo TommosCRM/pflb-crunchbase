@@ -18,6 +18,7 @@ MAX_AGE_DAYS = 60                           # a round announced earlier than thi
 MAX_ROWS = 100                              # rows of one run: about 100 data tokens each
 SEEN_KEPT = 400                             # ids of rounds kept in the cursor
 
+INTEGRATION = "crunchbase"                  # the integration of the workspace this module needs (integration.json)
 ENDPOINT = "https://mcp.crunchbase.com"
 FIELDS = ["created_at", "announced_on", "investment_type", "money_raised", "funded_organization_funding_total",
           "funded_organization_identifier", "funded_organization_website", "funded_organization_description",
@@ -61,20 +62,20 @@ COUNTRY = {
 def call_crunchbase(tool, arguments):
     """One call of a Crunchbase MCP tool: the answer of the tool and the data tokens it took (None when not said).
 
-    The one place that knows how the module signs in. Today: a short-lived access token in the secret
-    CRUNCHBASE_ACCESS_TOKEN, for debugging. Once Tommos holds the connection, only this function changes.
+    The module holds no sign-in. Tommos is to put the access of the workspace's integration on the call to this host, so
+    no token stands here. For debugging on a computer, CRUNCHBASE_ACCESS_TOKEN in the environment is put on the call; the
+    manifest names no such secret, so Tommos has none.
     """
     token = os.environ.get("CRUNCHBASE_ACCESS_TOKEN", "")
-    if not token:
-        raise RuntimeError("no access to Crunchbase: the secret CRUNCHBASE_ACCESS_TOKEN is empty")
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                        "params": {"name": tool, "arguments": arguments}}).encode()
     # tries=1: a call that was charged and lost must not be charged again by a retry
-    a = fetch(ENDPOINT, method="POST", body=body, tries=1, timeout_s=90, headers={
-        "authorization": f"Bearer {token}", "content-type": "application/json",
-        "accept": "application/json, text/event-stream"})
-    if a.status == 401:
-        raise RuntimeError("Crunchbase answered 401: the access has expired")
+    headers = {"content-type": "application/json", "accept": "application/json, text/event-stream"}
+    if token:
+        headers["authorization"] = f"Bearer {token}"
+    a = fetch(ENDPOINT, method="POST", body=body, tries=1, timeout_s=90, headers=headers)
+    if a.status in (401, 403):
+        raise RuntimeError(f"Crunchbase answered {a.status}: the integration «{INTEGRATION}» gives no access to this run")
     if not a.ok:
         raise RuntimeError(f"Crunchbase answered {a.status}")
     return read_answer(a.text())

@@ -22,10 +22,38 @@ Crunchbase added the last round it read (`created_at`), so a round added days la
 most `MAX_ROWS` a run. A call is tried once, since it costs data tokens. Any refusal (expired access, data tokens
 exhausted) fails the run, so the cursor does not move. The industries of the company decide whether it is software.
 
-## Access
+## The integration it needs
 
-`call_crunchbase` is the one place that signs in. Today it reads a short-lived access token from the secret
-`CRUNCHBASE_ACCESS_TOKEN`, for debugging. It is to be replaced by the workspace's connection when Tommos has one.
+`integration.json` names it: `crunchbase`, one call of `cb_search_query` a run, no write. The manifest of version 1 has no
+field for an integration, so it stands in a file of its own; it moves to the manifest when Tommos has one. The module
+holds no token and names no secret. Until Tommos puts the access on the call, a run answers with the words «the
+integration gives no access», so **keep it off a schedule**. On a computer, `CRUNCHBASE_ACCESS_TOKEN` in the environment
+is put on the call.
+
+## The query and the mapping
+
+Collection `funding_rounds`, oldest `created_at` first, at most `MAX_ROWS`.
+
+| Predicate | Value |
+| --- | --- |
+| `created_at` from | the cursor less `OVERLAP_HOURS`; `FIRST_RUN_DAYS` back on the first run |
+| `announced_on` from | `MAX_AGE_DAYS` back |
+| `funded_organization_location` | `LOCATIONS` |
+| `funded_organization_funding_total` from | `MIN_TOTAL_USD` |
+| `investment_type` | the keys of `ROUNDS` |
+
+| Field of Crunchbase | Field of the record |
+| --- | --- |
+| `investment_type` | fact `round` |
+| `money_raised.value_usd` | fact `amount`, left out when blank |
+| `announced_on` | fact `announced`, the date of the evidence |
+| `funded_organization_funding_total.value_usd` | fact `total_raised` |
+| `funded_organization_website` | `domain` |
+| `funded_organization_identifier` | `name` |
+| `funded_organization_location` (the country) | `country` |
+| `funded_organization_description` | the quote of the evidence |
+| `funded_organization_categories` | the choice of software, not kept |
+| `created_at`, `uuid` | the cursor |
 
 ## Data
 

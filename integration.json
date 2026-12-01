@@ -1,0 +1,16 @@
+{
+  "integration": "crunchbase",
+  "host": "mcp.crunchbase.com",
+  "kind": "mcp",
+  "sign_in": "OAuth 2.0 with PKCE, per the metadata of the host",
+  "scopes": [
+    "offline_access"
+  ],
+  "tools": [
+    "cb_search_query"
+  ],
+  "calls_per_run": 1,
+  "charged": true,
+  "unit": "data tokens",
+  "about_one_run": "up to 100 rows, about 108 data tokens a row measured on 1 Dec 2026"
+}
