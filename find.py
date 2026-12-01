@@ -46,6 +46,11 @@ HARD = {"biotechnology", "biopharma", "pharmaceutical", "therapeutics", "medical
         "renewable energy", "battery", "semiconductor", "hardware", "electronics", "advanced materials", "agriculture",
         "food and beverage", "real estate", "construction", "electric vehicle", "space travel", "mining"}
 
+# The word «Software» alone does not outweigh these: such a company sells medicine or science, with software inside.
+BIO = {"biotechnology", "biopharma", "pharmaceutical", "therapeutics", "life science"}
+# A shop has debt as any trade has: these words alone do not make a debt or a private equity round one of software.
+TRADE = {"e-commerce", "e-commerce platforms", "marketplace", "ticketing"}
+
 TWO_PART = {"co.uk", "org.uk", "com.au", "co.nz", "com.br", "co.il", "com.tr", "co.in", "com.sg", "co.za"}
 NOT_A_SITE = {"linkedin.com", "facebook.com", "twitter.com", "x.com", "instagram.com", "medium.com", "notion.site",
               "linktr.ee", "github.com", "youtube.com", "apps.apple.com", "play.google.com", "mysite.ai"}
@@ -197,7 +202,10 @@ def why_not_software(names, kind=""):
     """None when the company's industries read as software; else the reason. No industries at all: kept, not judged,
     except for debt and private equity, which funds and banks take too."""
     have = {n.lower() for n in names}
-    if have & STRONG:
+    strong = have & STRONG
+    if have & BIO and strong <= {"software"}:
+        return f"not software: {', '.join(sorted(have & BIO)[:3])}"
+    if strong and not (kind in ("Debt financing", "Private equity") and strong <= TRADE):
         return None
     if kind in ("Debt financing", "Private equity") and (have & HARD or not have & SOFT):
         return f"{kind.lower()} of a company with no clear software industry"

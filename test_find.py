@@ -37,6 +37,10 @@ assert find.in_words({"amount": 8600000}) == "$8.6M" and find.in_words({"amount"
 assert find.the_site("https://app.acme.co.uk/x") == "acme.co.uk" and find.the_site("https://linkedin.com/company/a") is None
 assert find.why_not_software(["Banking", "Financial Services"], "Debt financing")
 assert find.why_not_software(["Artificial Intelligence (AI)"], "Debt financing") is None
+assert find.why_not_software(["Biotechnology", "Software", "Machine Learning"])
+assert find.why_not_software(["Biotechnology", "Software", "SaaS"]) is None
+assert find.why_not_software(["E-Commerce"], "Debt financing") and find.why_not_software(["E-Commerce"], "Series B") is None
+assert find.why_not_software(["E-Commerce", "FinTech"], "Debt financing") is None
 assert find.why_not_software(["Drones", "Machine Learning"]) and find.why_not_software([]) is None
 
 
