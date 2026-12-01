@@ -61,7 +61,8 @@
           "value": "Software"
          }
         ],
-        "funded_organization_description": "Quaylight (fictional) settles card payments for marketplaces."
+        "funded_organization_description": "Quaylight (fictional) settles card payments for marketplaces.",
+        "funded_organization_funding_stage": "early_stage_venture"
        },
        "value": "Quaylight (fictional)",
        "url": "https://www.crunchbase.com/funding_round/fictional-01"
@@ -106,7 +107,8 @@
           "entity_def_id": "category",
           "value": "Cloud Computing"
          }
-        ]
+        ],
+        "funded_organization_funding_stage": "early_stage_venture"
        },
        "value": "Marram Cloud (fictional)",
        "url": "https://www.crunchbase.com/funding_round/fictional-02"
@@ -187,7 +189,8 @@
           "entity_def_id": "category",
           "value": "Artificial Intelligence (AI)"
          }
-        ]
+        ],
+        "funded_organization_funding_stage": "early_stage_venture"
        },
        "value": "Harrowgate Therapeutics (fictional)",
        "url": "https://www.crunchbase.com/funding_round/fictional-04"
@@ -225,7 +228,8 @@
           "entity_def_id": "category",
           "value": "Software"
          }
-        ]
+        ],
+        "funded_organization_funding_stage": "seed"
        },
        "value": "Unsited Labs (fictional)",
        "url": "https://www.crunchbase.com/funding_round/fictional-05"
@@ -260,7 +264,8 @@
         },
         "funded_organization_website": {
          "value": "https://untagged.example"
-        }
+        },
+        "funded_organization_funding_stage": "seed"
        },
        "value": "Untagged (fictional)",
        "url": "https://www.crunchbase.com/funding_round/fictional-06"
@@ -301,7 +306,8 @@
           "entity_def_id": "category",
           "value": "FinTech"
          }
-        ]
+        ],
+        "funded_organization_funding_stage": "early_stage_venture"
        },
        "value": "Quaylight Paris (fictional)",
        "url": "https://www.crunchbase.com/funding_round/fictional-07"
@@ -346,7 +352,8 @@
           "entity_def_id": "category",
           "value": "Machine Learning"
          }
-        ]
+        ],
+        "funded_organization_funding_stage": "late_stage_venture"
        },
        "value": "Coppice Drones (fictional)",
        "url": "https://www.crunchbase.com/funding_round/fictional-08"

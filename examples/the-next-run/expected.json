@@ -1,34 +1,34 @@
 {
-  "records": [
+ "records": [
+  {
+   "domain": "pelluciddesk.example",
+   "name": "Pellucid Desk (fictional)",
+   "matched": "a funded software company: Venture, series not known, $33M raised in total (Crunchbase)",
+   "evidence": [
     {
-      "domain": "pelluciddesk.example",
-      "name": "Pellucid Desk (fictional)",
-      "matched": "a funded software company: Venture round, $33M raised in total (Crunchbase)",
-      "evidence": [
-        {
-          "what": "Announced venture round (the amount is not disclosed)",
-          "url": "https://www.crunchbase.com/funding_round/fictional-03",
-          "date": "2026-11-25"
-        }
-      ],
-      "segment": "Startups & scaleups",
-      "facts": {
-        "round": "Venture round",
-        "announced": "2026-11-25",
-        "total_raised": {
-          "amount": 33000000,
-          "currency": "USD"
-        }
-      },
-      "country": "GB"
+     "what": "Announced a venture round, the series not known (the amount is not disclosed)",
+     "url": "https://www.crunchbase.com/funding_round/fictional-03",
+     "date": "2026-11-25"
     }
-  ],
-  "cursor": {
-    "seen": [
-      "00000000-0000-4000-8000-000000000003",
-      "00000000-0000-4000-8000-000000000001",
-      "00000000-0000-4000-8000-000000000007"
-    ],
-    "created_to": "2026-11-30T07:15:00Z"
+   ],
+   "segment": "Startups & scaleups",
+   "facts": {
+    "announced": "2026-11-25",
+    "total_raised": {
+     "amount": 33000000,
+     "currency": "USD"
+    },
+    "money": "Venture, series not known"
+   },
+   "country": "GB"
   }
+ ],
+ "cursor": {
+  "seen": [
+   "00000000-0000-4000-8000-000000000003",
+   "00000000-0000-4000-8000-000000000001",
+   "00000000-0000-4000-8000-000000000007"
+  ],
+  "created_to": "2026-11-30T07:15:00Z"
+ }
 }

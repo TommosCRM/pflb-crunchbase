@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "name": "pflb-crunchbase",
   "title": "Crunchbase — funded software companies",
-  "about": "Software companies in the United States and Europe with a funding round newly added to Crunchbase, $10M and more raised in total. One search per run, no model. The round's name, amount and day and the total of all rounds are facts of their own.",
+  "about": "Software companies in the United States and Europe with a funding round newly added to Crunchbase, $10M and more raised in total. One search per run, no model. The round's name (only a real series), amount and day, the total of all rounds, the kind of money and the stage are facts of their own.",
   "kind": "prospect",
   "contract": {
     "version": 1
@@ -24,7 +24,7 @@
   "integration_use": [
     {
       "integration": "crunchbase",
-      "most_per_run": 11000
+      "most_per_run": 12000
     }
   ],
   "time_limit_seconds": 120,
@@ -48,6 +48,16 @@
       "key": "total_raised",
       "label": "Total raised",
       "kind": "money"
+    },
+    {
+      "key": "money",
+      "label": "Money",
+      "kind": "text"
+    },
+    {
+      "key": "stage",
+      "label": "Stage",
+      "kind": "text"
     }
   ]
 }

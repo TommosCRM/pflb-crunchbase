@@ -8,12 +8,15 @@ the segment and the keys of the facts.
 
 | Fact | Label | From |
 | --- | --- | --- |
-| `round` | Round | `investment_type`, in words |
+| `round` | Round | `investment_type`, only a real series (Pre-seed, Seed, Series A and on); else left out, never guessed |
 | `amount` | Amount | `money_raised`, in US dollars; left out when not disclosed, never 0 |
 | `announced` | Announced | `announced_on` |
 | `total_raised` | Total raised | `funded_organization_funding_total`, in US dollars |
+| `money` | Money | the kind of money: Venture, Venture (series not known), Private equity, Corporate, Convertible note, Debt, Not disclosed |
+| `stage` | Stage | `funded_organization_funding_stage`, when Crunchbase knows it |
 
-A round with no day, no name or no total is left out, with its reason in the log.
+A round with no day, no kind or no total is left out; so is a company that was acquired (stage M&A), and debt of a company
+with no seed or venture stage. Each is left out, with its reason in the log.
 
 ## How it works
 
@@ -34,8 +37,8 @@ wants no session is called without. Opening is not a tool call, so no charge is 
 
 ## What a run costs
 
-A round has at most 11 filled fields (the ten asked for and `identifier`, which Crunchbase adds), at 10 data tokens each.
-A run of `MAX_ROWS` 100 rounds is then at most 11,000: that is `integration_use` in the manifest, so change both together.
+A round has at most 12 filled fields (the eleven asked for and `identifier`, which Crunchbase adds), at 10 data tokens each.
+A run of `MAX_ROWS` 100 rounds is then at most 12,000: that is `integration_use` in the manifest, so change both together.
 Measured on 1 Dec 2026, through an assistant, not by this module: 33 rounds took about 3,570. With about 33 rounds a day,
 two runs a day and the overlap of `OVERLAP_HOURS`, a month is an estimated 100,000 to 130,000. Each run writes the number
 Crunchbase reports in its log.
@@ -50,11 +53,12 @@ Collection `funding_rounds`, oldest `created_at` first, at most `MAX_ROWS`.
 | `announced_on` from | `MAX_AGE_DAYS` back |
 | `funded_organization_location` | `LOCATIONS` |
 | `funded_organization_funding_total` from | `MIN_TOTAL_USD` |
-| `investment_type` | the keys of `ROUNDS` |
+| `investment_type` | `KINDS` |
 
 | Field of Crunchbase | Field of the record |
 | --- | --- |
-| `investment_type` | fact `round` |
+| `investment_type` | facts `round` and `money` |
+| `funded_organization_funding_stage` | fact `stage`; the choice |
 | `money_raised.value_usd` | fact `amount`, left out when blank |
 | `announced_on` | fact `announced`, the date of the evidence |
 | `funded_organization_funding_total.value_usd` | fact `total_raised` |

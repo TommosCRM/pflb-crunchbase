@@ -61,7 +61,8 @@
           "value": "Software"
          }
         ],
-        "funded_organization_description": "Quaylight (fictional) settles card payments for marketplaces."
+        "funded_organization_description": "Quaylight (fictional) settles card payments for marketplaces.",
+        "funded_organization_funding_stage": "early_stage_venture"
        },
        "value": "Quaylight (fictional)",
        "url": "https://www.crunchbase.com/funding_round/fictional-01"
@@ -102,7 +103,8 @@
           "entity_def_id": "category",
           "value": "FinTech"
          }
-        ]
+        ],
+        "funded_organization_funding_stage": "early_stage_venture"
        },
        "value": "Quaylight Paris (fictional)",
        "url": "https://www.crunchbase.com/funding_round/fictional-07"

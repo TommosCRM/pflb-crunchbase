@@ -35,13 +35,37 @@ assert find.money({"value_usd": 0}) is None and find.money(None) is None       #
 assert find.money({"value": 9, "currency": "EUR", "value_usd": 10.4}) == {"amount": 10, "currency": "USD"}
 assert find.in_words({"amount": 8600000}) == "$8.6M" and find.in_words({"amount": 1750000000}) == "$1.8B"
 assert find.the_site("https://app.acme.co.uk/x") == "acme.co.uk" and find.the_site("https://linkedin.com/company/a") is None
-assert find.why_not_software(["Banking", "Financial Services"], "Debt financing")
-assert find.why_not_software(["Artificial Intelligence (AI)"], "Debt financing") is None
+assert find.why_not_software(["Banking", "Financial Services"], "debt_financing")
+assert find.why_not_software(["Artificial Intelligence (AI)"], "debt_financing") is None
 assert find.why_not_software(["Biotechnology", "Software", "Machine Learning"])
 assert find.why_not_software(["Biotechnology", "Software", "SaaS"]) is None
-assert find.why_not_software(["E-Commerce"], "Debt financing") and find.why_not_software(["E-Commerce"], "Series B") is None
-assert find.why_not_software(["E-Commerce", "FinTech"], "Debt financing") is None
+assert find.why_not_software(["E-Commerce"], "debt_financing") and find.why_not_software(["E-Commerce"], "series_b") is None
+assert find.why_not_software(["E-Commerce", "FinTech"], "debt_financing") is None
 assert find.why_not_software(["Drones", "Machine Learning"]) and find.why_not_software([]) is None
+
+
+def a_fake(kind, stage=None, **more):
+    return find.a_round({"uuid": "x", "url": "https://www.crunchbase.com/funding_round/x", "properties": {
+        "announced_on": "2026-11-30", "investment_type": kind, "funded_organization_funding_stage": stage,
+        "funded_organization_identifier": {"value": "Quaylight (fictional)"}, "money_raised": {"value_usd": 45000000},
+        "funded_organization_funding_total": {"value_usd": 45000000}, **more,
+        "funded_organization_website": {"value": "https://quaylight.example"},
+        "funded_organization_categories": [{"value": "FinTech"}]}})
+
+
+# only a real series is a round's name; the money and the stage stand apart
+f = a_fake("series_c", "late_stage_venture")[0]["facts"]
+assert (f["round"], f["money"], f["stage"]) == ("Series C", "Venture", "Late stage venture")
+for kind, stage, money in (("private_equity", "private_equity", "Private equity"), ("corporate_round", None, "Corporate"),
+                           ("series_unknown", None, "Venture, series not known"),
+                           ("debt_financing", "late_stage_venture", "Debt")):
+    f = a_fake(kind, stage)[0]["facts"]
+    assert "round" not in f and f["money"] == money
+assert a_fake("series_unknown")[0]["facts"].get("stage") is None
+# an acquired company, and the debt of a company that is not a venture one
+for kind, stage in (("corporate_round", "m_and_a"), ("series_b", "m_and_a"), ("debt_financing", None),
+                    ("debt_financing", "ipo"), ("debt_financing", "private_equity"), ("grant", "seed")):
+    assert a_fake(kind, stage)[0] is None
 
 
 class Server:
