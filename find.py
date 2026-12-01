@@ -4,7 +4,6 @@ One search of the Crunchbase MCP server per run, no model. Each record is a comp
 round newly added to Crunchbase; its facts are the round's name, its amount, its day and the total of all its rounds.
 """
 import json
-import os
 from datetime import datetime, timedelta, timezone
 
 from tommos_module import ContractError, a_date, a_domain, a_prospect, fetch, log, the_cursor
@@ -15,10 +14,10 @@ MIN_TOTAL_USD = 10_000_000                  # the company's rounds in total, not
 FIRST_RUN_DAYS = 7                          # how far back (by the day Crunchbase added the round) the first run looks
 OVERLAP_HOURS = 2                           # re-read before the cursor, for a round Crunchbase indexed late
 MAX_AGE_DAYS = 60                           # a round announced earlier than this is history, not news
-MAX_ROWS = 100                              # rows of one run: about 100 data tokens each
+MAX_ROWS = 100                              # rows of one run, at most 110 data tokens each: integration_use holds the product
 SEEN_KEPT = 400                             # ids of rounds kept in the cursor
 
-INTEGRATION = "crunchbase"                  # the integration of the workspace this module needs (integration.json)
+INTEGRATION = "crunchbase"                  # the integration of the workspace this module needs (manifest)
 ENDPOINT = "https://mcp.crunchbase.com"
 PROTOCOL = "2025-06-18"                     # the MCP version asked for; the server names the one it speaks
 CALL_TIMEOUT_S = 75                         # with 15 s each for the two calls that open a session: under the 120 s
@@ -64,9 +63,8 @@ COUNTRY = {
 def call_crunchbase(tool, arguments):
     """One call of a Crunchbase MCP tool: the answer of the tool and the data tokens it took (None when not said).
 
-    The module holds no sign-in. Tommos is to put the access of the workspace's integration on the call to this host, so
-    no token stands here. For debugging on a computer, CRUNCHBASE_ACCESS_TOKEN in the environment is put on the call; the
-    manifest names no such secret, so Tommos has none.
+    The module holds no sign-in and sends no authorization header: Tommos puts the access of the workspace's integration
+    (manifest, «integrations») on each call to this host, outside the sandbox.
     """
     # tries=1: a call that was charged and lost must not be charged again by a retry
     body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}
@@ -78,9 +76,6 @@ def call_crunchbase(tool, arguments):
 
 def post(body, session=None, timeout_s=15):
     headers = {"content-type": "application/json", "accept": "application/json, text/event-stream", **(session or {})}
-    token = os.environ.get("CRUNCHBASE_ACCESS_TOKEN", "")
-    if token:
-        headers["authorization"] = f"Bearer {token}"
     a = fetch(ENDPOINT, method="POST", body=json.dumps(body).encode(), tries=1, timeout_s=timeout_s, headers=headers)
     if a.status in (401, 403):
         raise RuntimeError(f"Crunchbase answered {a.status}: the integration «{INTEGRATION}» gives no access to this run")
@@ -110,7 +105,8 @@ def open_session():
 def messages(text):
     """The JSON-RPC answers of a body, plain JSON or an event stream; [] when there is none."""
     parts = [text] if text.lstrip().startswith("{") else \
-        [line[5:] for line in text.splitlines() if line.startswith("data:")]
+        ["\n".join(line[5:] for line in event.splitlines() if line.startswith("data:"))
+         for event in text.replace("\r\n", "\n").split("\n\n")]
     out = []
     for part in parts:
         try:

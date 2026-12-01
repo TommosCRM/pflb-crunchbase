@@ -24,19 +24,19 @@ exhausted) fails the run, so the cursor does not move. The industries of the com
 
 ## The integration it needs
 
-`integration.json` names it: `crunchbase`, one call of `cb_search_query` a run, no write. The manifest of version 1 has no
-field for an integration, so it stands in a file of its own; it moves to the manifest when Tommos has one. The module
-holds no token and names no secret. Until Tommos puts the access on the call, a run answers with the words «the
-integration gives no access», so **keep it off a schedule**. On a computer, `CRUNCHBASE_ACCESS_TOKEN` in the environment
-is put on the call.
+`crunchbase`, named in the manifest (`integrations`), with the most data tokens one run may use (`integration_use`). A
+person connects it in Tommos, in Settings, Integrations. Tommos puts the sign-in on the calls to `mcp.crunchbase.com`; the
+module holds no token, names no secret and sends no authorization header. While the integration is not connected, the
+module does not run. It needs the tools of version 0.4.0.
 
 A run opens an MCP session first (`initialize`, `notifications/initialized`) and then makes the one search. A server that
 wants no session is called without. Opening is not a tool call, so no charge is expected; that is not yet measured.
 
 ## What a run costs
 
-Measured on 1 Dec 2026, through an assistant, not by this module: one search of 33 rounds took about 3,570 data tokens,
-about 108 a round. A full run of 100 rounds is then about 10,800, the most a run can cost. With about 33 rounds a day,
+A round has at most 11 filled fields (the ten asked for and `identifier`, which Crunchbase adds), at 10 data tokens each.
+A run of `MAX_ROWS` 100 rounds is then at most 11,000: that is `integration_use` in the manifest, so change both together.
+Measured on 1 Dec 2026, through an assistant, not by this module: 33 rounds took about 3,570. With about 33 rounds a day,
 two runs a day and the overlap of `OVERLAP_HOURS`, a month is an estimated 100,000 to 130,000. Each run writes the number
 Crunchbase reports in its log.
 

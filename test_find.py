@@ -21,6 +21,8 @@ def refused(text):
 
 assert find.read_answer(json.dumps(OK)) == ({"count": 0, "entities": []}, 7)
 assert find.read_answer("event: message\ndata: " + json.dumps(OK) + "\n\n")[1] == 7
+two_lines = json.dumps(OK, indent=1).replace("\n", "\r\ndata: ")           # one event over many data lines
+assert find.read_answer("event: message\r\ndata: " + two_lines + "\r\n\r\n")[1] == 7
 text_only = {"result": {"content": [{"type": "text", "text": json.dumps({"entities": []})}]}}
 assert find.read_answer(json.dumps(text_only)) == ({"entities": []}, None)
 assert "DATA_TOKENS_EXHAUSTED" in refused(json.dumps({"result": {"isError": True, "content": [
@@ -70,7 +72,7 @@ for opening in (INIT, "event: message\ndata: " + INIT + "\n\n"):
     assert run(s)[1] == 7
     assert [c[0] for c in s.calls] == ["initialize", "notifications/initialized", "tools/call"]
     assert s.calls[2][1]["mcp-session-id"] == "fictional" and s.calls[2][1]["mcp-protocol-version"] == "2025-03-26"
-    assert all(c[2] == 1 for c in s.calls)
+    assert all(c[2] == 1 and "authorization" not in {h.lower() for h in c[1]} for c in s.calls)
 # a server that does not want the opening is still called, once
 for status, opening in ((400, "no"), (404, ""), (405, ""), (200, json.dumps({"error": {"message": "unknown method"}}))):
     s = Server(opening, status)
@@ -85,4 +87,9 @@ for status in (401, 403, 429, 503):
     else:
         raise AssertionError(f"{status} was read as an opening")
     assert [c[0] for c in s.calls] == ["initialize"]
+
+# the most a run may use, as the manifest says it: every field filled, and the identifier Crunchbase adds
+with open(os.path.join(HERE, "manifest.json"), encoding="utf-8") as f:
+    said = json.load(f)["integration_use"]
+assert said == [{"integration": find.INTEGRATION, "most_per_run": find.MAX_ROWS * (len(find.FIELDS) + 1) * 10}]
 print("ok")
