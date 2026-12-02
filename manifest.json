@@ -9,7 +9,7 @@
   },
   "entry": "find.py",
   "sdk": {
-    "version": "0.4.0"
+    "version": "0.4.1"
   },
   "schedule": {
     "every_minutes": 720
@@ -47,7 +47,8 @@
     {
       "key": "total_raised",
       "label": "Total raised",
-      "kind": "money"
+      "kind": "money",
+      "of": "company"
     },
     {
       "key": "money",
@@ -57,7 +58,8 @@
     {
       "key": "stage",
       "label": "Stage",
-      "kind": "text"
+      "kind": "text",
+      "of": "company"
     }
   ]
 }
