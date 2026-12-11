@@ -4,6 +4,7 @@ One search of the Crunchbase MCP server per run, no model. Each record is a comp
 round newly added to Crunchbase; its facts are the round's name, its amount, its day and the total of all its rounds.
 """
 import json
+import time
 from datetime import datetime, timedelta, timezone
 
 from tommos_module import ContractError, a_date, a_domain, a_prospect, fetch, log, the_cursor
@@ -14,7 +15,11 @@ MIN_TOTAL_USD = 10_000_000                  # the company's rounds in total, not
 FIRST_RUN_DAYS = 7                          # how far back (by the day Crunchbase added the round) the first run looks
 OVERLAP_HOURS = 2                           # re-read before the cursor, for a round Crunchbase indexed late
 MAX_AGE_DAYS = 60                           # a round announced earlier than this is history, not news
-MAX_ROWS = 100                              # rows of one run, at most 120 data tokens each: integration_use holds the product
+MAX_ROWS = 70                               # rows of the search of one run, at most 120 data tokens each
+STAGE_ROWS = 90                             # rows of the second search of a run, at most 40 data tokens each
+TOKENS_A_FIELD = 10                         # what Crunchbase charges for a filled field of a row
+# integration_use is the most one run may spend, both searches full (the test holds the manifest to it)
+RUN_LIMIT_S = 120                           # time_limit_seconds of the manifest
 SEEN_KEPT = 400                             # ids of rounds kept in the cursor
 
 INTEGRATION = "crunchbase"                  # the integration of the workspace this module needs (manifest)
@@ -25,6 +30,8 @@ FIELDS = ["created_at", "announced_on", "investment_type", "money_raised", "fund
           "funded_organization_identifier", "funded_organization_website", "funded_organization_description",
           "funded_organization_categories", "funded_organization_location",
           "funded_organization_funding_stage"]
+# The second search needs only these: the day and the kind of a round, and whose it is (Crunchbase adds the identifier).
+STAGE_FIELDS = ["announced_on", "investment_type", "funded_organization_identifier"]
 
 # A name of a round: the stage by its order, as the company announces it. Nothing else is one.
 SERIES = {
@@ -32,19 +39,19 @@ SERIES = {
     "series_d": "Series D", "series_e": "Series E", "series_f": "Series F", "series_g": "Series G",
     "series_h": "Series H", "series_i": "Series I", "series_j": "Series J",
 }
-# The money when Crunchbase names no series: (the fact «money», the words of the event).
+# The money when Crunchbase names no series: (the fact «money», what the evidence calls it after «New»).
 OTHER_MONEY = {
-    "series_unknown": ("Venture, series not known", "a venture round, the series not known"),
-    "private_equity": ("Private equity", "a private equity investment"),
-    "corporate_round": ("Corporate", "a corporate investment"),
-    "convertible_note": ("Convertible note", "a convertible note"),
-    "debt_financing": ("Debt", "debt financing"),
-    "undisclosed": ("Not disclosed", "a funding round of a kind not disclosed"),
+    "series_unknown": ("Venture, series not known", "round"),
+    "private_equity": ("Private equity", "private equity"),
+    "corporate_round": ("Corporate", "corporate round"),
+    "convertible_note": ("Convertible note", "convertible note"),
+    "debt_financing": ("Debt", "debt"),
+    "undisclosed": ("Not disclosed", "round of a kind not disclosed"),
 }
 KINDS = [*SERIES, *OTHER_MONEY]
 DEBT_OR_PE = {"debt_financing", "private_equity"}
-STAGES = {"seed": "Seed", "early_stage_venture": "Early stage venture", "late_stage_venture": "Late stage venture",
-          "private_equity": "Private equity", "ipo": "Public"}
+# After a named series, an unnamed round of these kinds is equity: the stage is «After <series>».
+EQUITY_WITHOUT_A_NAME = {"series_unknown", "private_equity", "corporate_round"}
 VENTURE = {"seed", "early_stage_venture", "late_stage_venture"}
 
 # A company is kept for a clear software industry; a soft one (AI, analytics) does not outweigh a hardware one.
@@ -79,7 +86,7 @@ COUNTRY = {
 
 
 # ----------------------------------------------------------------------------- Crunchbase
-def call_crunchbase(tool, arguments):
+def call_crunchbase(tool, arguments, timeout_s=CALL_TIMEOUT_S):
     """One call of a Crunchbase MCP tool: the answer of the tool and the data tokens it took (None when not said).
 
     The module holds no sign-in and sends no authorization header: Tommos puts the access of the workspace's integration
@@ -87,7 +94,7 @@ def call_crunchbase(tool, arguments):
     """
     # tries=1: a call that was charged and lost must not be charged again by a retry
     body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}
-    a = post(body, open_session(), CALL_TIMEOUT_S)
+    a = post(body, open_session(), timeout_s)
     if not a.ok:
         raise RuntimeError(f"Crunchbase answered {a.status}")
     return read_answer(a.text())
@@ -181,6 +188,88 @@ def the_search(since, announced_from):
     }
 
 
+def the_stage_search(refs):
+    """The arguments of the second search: the earlier rounds of the companies whose newest round names no series,
+    newest first, so a long list loses its oldest rounds and never the rounds that decide."""
+    return {
+        "collection_id": "funding_rounds",
+        "field_ids": STAGE_FIELDS,
+        "predicates": [
+            {"field_id": "funded_organization_identifier", "operator_id": "includes", "values": refs},
+            {"field_id": "investment_type", "operator_id": "includes", "values": KINDS},
+        ],
+        "order": [{"field_id": "announced_on", "sort": "desc"}],
+        "limit": STAGE_ROWS,
+    }
+
+
+def the_stage(rounds, cut_at=None):
+    """The last series that the rounds name: «Series C»; «After Series C» when a round of equity with no name came
+    later; None when no series is named, when a round of a kind we cannot read as debt or equity came later, or when
+    the rounds after it may be among those cut off (cut_at: the oldest day that was read). Never a guess."""
+    named = [(day, kind) for day, kind in rounds if kind in SERIES]
+    if not named:
+        return None
+    day, kind = max(named, key=lambda r: (r[0], list(SERIES).index(r[1])))
+    if cut_at and day <= cut_at:
+        return None
+    later = {k for d, k in rounds if d > day}
+    if later & EQUITY_WITHOUT_A_NAME:
+        return f"After {SERIES[kind]}"
+    return None if later - {"debt_financing"} else SERIES[kind]
+
+
+def a_ref(identifier):
+    """What Crunchbase calls a company by, for the second search: its uuid, else its permalink."""
+    if not isinstance(identifier, dict):
+        return None
+    return identifier.get("uuid") or identifier.get("permalink") or None
+
+
+def the_stages(companies, rounds_of, since_clock):
+    """{domain: stage} for the companies whose newest round names no series; {} when the search is not made or fails
+    (the records then stay, without a stage, and the log says why). companies: {domain: ref}."""
+    refs = sorted({r for r in companies.values() if r})
+    for domain, ref in companies.items():
+        if not ref:
+            log.skipped(domain, "no stage: Crunchbase gave no identifier to ask for its earlier rounds")
+    if not refs:
+        return {}
+    room = RUN_LIMIT_S - 10 - 30 - (since_clock())    # 10 s to spare, 30 s for the two calls that open a session
+    if room < 10:
+        log.warning("no time left for the search of the stage; the records stay without it")
+        return {}
+    try:
+        payload, tokens = call_crunchbase("cb_search_query", the_stage_search(refs), min(CALL_TIMEOUT_S, room))
+    except RuntimeError as err:
+        log.warning(f"the search of the stage failed ({err}); the records stay without it")
+        return {}
+    rows = payload["entities"]
+    log.read("Crunchbase earlier rounds, for the stage", len(rows))
+    if tokens is not None:
+        log.read("Crunchbase data tokens spent on the stage", int(tokens))
+    count = payload.get("count")
+    cut = count > len(rows) if isinstance(count, int) else len(rows) >= STAGE_ROWS
+    days = [a_date((e.get("properties") or {}).get("announced_on")) for e in rows]
+    cut_at = min((d for d in days if d), default=None) if cut else None
+    if cut:
+        log.warning(f"the search of the stage was cut at {STAGE_ROWS} rounds: a stage stands only when no cut round can change it")
+    found = {}      # ref -> {round id: (day, kind)}
+    for e, day in zip(rows, days):
+        p = e.get("properties") or {}
+        ident = p.get("funded_organization_identifier")
+        keys = {ident.get("uuid"), ident.get("permalink")} - {None} if isinstance(ident, dict) else set()
+        for key in keys:
+            found.setdefault(key, {})[e.get("uuid") or id(e)] = (day, p.get("investment_type"))
+    out = {}
+    for domain, ref in companies.items():
+        pool = {**found.get(ref, {}), **rounds_of[domain]}
+        stage = the_stage([r for r in pool.values() if r[0]], cut_at)
+        if stage:
+            out[domain] = stage
+    return out
+
+
 # ----------------------------------------------------------------------------- one round -> facts
 def _value(v):
     return v.get("value") if isinstance(v, dict) else v
@@ -253,13 +342,11 @@ def a_round(entity):
         return None, f"{name}: {why}"
     sum_ = money(p.get("money_raised"))
     series = SERIES.get(kind)
-    words, event = ("Venture", f"{series} funding") if series else OTHER_MONEY[kind]
-    what = f"Announced {event}" + (f" ({in_words(sum_)})" if sum_ else " (the amount is not disclosed)")
+    words, noun = ("Venture", series) if series else OTHER_MONEY[kind]
+    what = f"New {noun}, " + (in_words(sum_) if sum_ else "amount not disclosed")     # the sum is this round's
     facts = {"announced": day, "total_raised": total, "money": words}
     if series:
-        facts["round"] = series
-    if stage in STAGES:
-        facts["stage"] = STAGES[stage]
+        facts["round"] = facts["stage"] = series     # the stage is the last series the source names
     if sum_:
         facts["amount"] = sum_
     places = [x.get("value") for x in p.get("funded_organization_location") or [] if x.get("location_type") == "country"]
@@ -275,6 +362,7 @@ def a_round(entity):
 
 # ----------------------------------------------------------------------------- find
 def find(context):
+    began = time.monotonic()
     now = datetime.fromisoformat(context["now"].replace("Z", "+00:00"))
     cursor = the_cursor(context, {}) or {}
     seen = list(cursor.get("seen") or [])
@@ -296,6 +384,7 @@ def find(context):
         log.warning(f"{count} rounds match and {len(rows)} were read; the rest wait for the next run")
 
     by_domain, newest, fresh = {}, last, []
+    rounds_of, ref_of = {}, {}      # per company: its rounds of this run (id -> day, kind), and what Crunchbase calls it
     for e in rows:
         made = (e.get("properties") or {}).get("created_at")
         if made and (newest is None or made > newest):
@@ -309,14 +398,22 @@ def find(context):
         if not fields:
             log.skipped(e.get("url") or rid, why)
             continue
-        had = by_domain.get(fields["domain"])
-        if not had:
-            by_domain[fields["domain"]] = fields
-        elif fields["facts"]["announced"] > had["facts"]["announced"]:   # the newer round gives the facts
-            fields["evidence"] += had["evidence"]
-            by_domain[fields["domain"]] = fields
+        domain = fields["domain"]
+        rounds_of.setdefault(domain, {})[rid] = (fields["facts"]["announced"], (e.get("properties") or {}).get("investment_type"))
+        had = by_domain.get(domain)
+        if not had or fields["facts"]["announced"] > had["facts"]["announced"]:   # the newer round gives the facts
+            if had:
+                fields["evidence"] += had["evidence"]
+            by_domain[domain] = fields
+            ref_of[domain] = a_ref((e.get("properties") or {}).get("funded_organization_identifier"))
         else:
             had["evidence"] += fields["evidence"]
+
+    # The stage is the last series the source names: one second search a run, for the companies whose newest round
+    # names none (a company with no named series gets no stage)
+    needing = {d: ref_of[d] for d, f in by_domain.items() if "stage" not in f["facts"]}
+    for domain, stage in the_stages(needing, rounds_of, lambda: time.monotonic() - began).items():
+        by_domain[domain]["facts"]["stage"] = stage
 
     records = []
     for fields in by_domain.values():
